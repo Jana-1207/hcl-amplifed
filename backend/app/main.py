@@ -121,11 +121,38 @@ app.include_router(assistant.router)
 app.include_router(jobs.router)
 
 
-@app.get("/", include_in_schema=False)
-def root():
-    return {
-        "name": settings.app_name,
-        "version": settings.app_version,
-        "docs": "/docs",
-        "health": "/api/health",
-    }
+from pathlib import Path
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+# Check for production frontend build (e.g. in Docker container or built repo)
+FRONTEND_DIRS = [
+    Path(__file__).resolve().parent.parent / "dist",                       # backend/dist (container)
+    Path(__file__).resolve().parent.parent.parent / "frontend" / "dist",  # frontend/dist (monorepo)
+    Path("/app/dist"),                                                    # container root fallback
+]
+FRONTEND_DIR: Path | None = next(
+    (d for d in FRONTEND_DIRS if d.is_dir() and (d / "index.html").is_file()), None
+)
+
+if FRONTEND_DIR is not None:
+    assets_dir = FRONTEND_DIR / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa(full_path: str):
+        if full_path:
+            file_path = FRONTEND_DIR / full_path
+            if file_path.is_file() and not full_path.startswith("api/"):
+                return FileResponse(file_path)
+        return FileResponse(FRONTEND_DIR / "index.html")
+else:
+    @app.get("/", include_in_schema=False)
+    def root():
+        return {
+            "name": settings.app_name,
+            "version": settings.app_version,
+            "docs": "/docs",
+            "health": "/api/health",
+        }

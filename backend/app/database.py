@@ -13,7 +13,22 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from .config import get_settings
 
+from pathlib import Path
+
 settings = get_settings()
+
+if settings.is_sqlite:
+    # Ensure parent directory exists for file-based SQLite database URLs
+    url_str = settings.database_url
+    for prefix in ("sqlite:///", "sqlite:////"):
+        if url_str.startswith(prefix):
+            raw_path = url_str[len(prefix):]
+            if raw_path and not raw_path.startswith(":memory:"):
+                try:
+                    Path(raw_path).parent.mkdir(parents=True, exist_ok=True)
+                except Exception:
+                    pass
+            break
 
 _connect_args = {"check_same_thread": False} if settings.is_sqlite else {}
 

@@ -239,6 +239,23 @@ cd frontend && npm install && npm run dev
 
 Open <http://localhost:5173>. The dev server proxies `/api` to port 8000.
 
+### Docker Deployment (Recommended for Production)
+
+Run the entire application (React Frontend + FastAPI Backend) in a single container:
+
+```bash
+# Option A: Using Docker Compose
+docker compose up --build
+```
+
+```bash
+# Option B: Direct Docker Build & Run
+docker build -t learnpath .
+docker run -p 8000:8000 --env-file .env learnpath
+```
+
+Open <http://localhost:8000>. Both the React web application and `/api` are served seamlessly.
+
 ### Running with AI enabled (optional)
 
 ```bash

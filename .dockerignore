@@ -1,0 +1,37 @@
+# Git
+.git
+.gitignore
+
+# Python virtual environment & cache
+.venv
+venv
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+.mypy_cache
+*.egg-info
+
+# Environment variables (never bake secrets into Docker images)
+.env
+.env.local
+.env.*.local
+
+# SQLite local database files
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Frontend node_modules & dev build
+frontend/node_modules
+frontend/.vite
+frontend/dist
+
+# IDE and OS files
+.vscode
+.idea
+.claude
+.DS_Store
+*.log
