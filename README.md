@@ -19,6 +19,7 @@ what changed and why.
 
 - [What it does](#what-it-does)
 - [Architecture](#architecture)
+- [Accounts and sessions](#accounts-and-sessions)
 - [How the intelligence works](#how-the-intelligence-works)
 - [AI integration](#ai-integration)
 - [Setup](#setup)
@@ -36,6 +37,7 @@ what changed and why.
 
 | Capability | How it works |
 |---|---|
+| **Accounts** | Sign up with a name and password, then a bearer-token session. Every learner profile is owned by an account and invisible to the others. |
 | **Conversational onboarding** | Free-text description → structured profile (goal, skills, proficiency, hours, preferences). Negation-aware, so "I haven't worked with deep learning, LLMs or RAG" records three *gaps*, not three claims. |
 | **Learner model** | Three separate proficiency channels per skill — self-reported, assessed, and system-estimated — blended into one belief with a confidence score and an auditable evidence trail. |
 | **Skill knowledge graph** | 38 skills in a validated DAG with prerequisites, difficulty, hour estimates and assessment topics. Stored in the database, not recalled by a model. |
@@ -82,6 +84,51 @@ good at — reading messy human text and writing prose. Every decision that must
 correct, reproducible and explainable — ordering, ranking, scoring, scheduling —
 is deterministic code over a curated database. That is why the whole product still
 works with no API key at all.
+
+---
+
+## Accounts and sessions
+
+The first screen is sign-up (with a log-in switch), sharing the landing page's
+layout and copy so it reads as part of the product. After authenticating you
+land on the onboarding page; a returning account skips straight to its
+dashboard.
+
+**Passwords** are hashed with PBKDF2-HMAC-SHA256 (240k iterations, 16-byte
+per-user salt) from the standard library - no bcrypt/passlib dependency for a
+prototype. The password itself is never stored, logged or returned.
+
+**Sessions** are bearer tokens sent as `Authorization: Bearer <token>`. Only the
+token's SHA-256 digest is persisted, so a leaked `auth_sessions` table cannot be
+replayed. Tokens expire after 14 days and expired rows are deleted on sight.
+
+**Isolation is enforced, not decorative.** Every learner route resolves through
+a dependency that checks ownership, and the routes keyed by assessment id carry
+their own check. Another account's learner returns **404, not 403** - a 403
+would confirm the id exists, which is enough to enumerate other people's
+profiles.
+
+Two details worth knowing:
+
+- **Login failures are indistinguishable.** A wrong password and an unknown
+  name return the same status, the same message, and do the same amount of
+  work (a dummy hash is verified when the user does not exist), so the endpoint
+  cannot be used to discover which names are registered.
+- **Sessions survive a reload but are re-validated.** The token is kept in
+  `localStorage`; on boot the app calls `/api/auth/me` before rendering, and any
+  401 anywhere in the app signs the user out rather than showing a broken screen.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/auth/signup` | Create an account and open a session |
+| `POST` | `/api/auth/login` | Open a session; returns the account's existing profile id |
+| `GET` | `/api/auth/me` | Validate the current token |
+| `POST` | `/api/auth/logout` | End this session |
+| `POST` | `/api/auth/logout-everywhere` | End every session for the account |
+
+> **Scope note:** this is prototype-grade auth. It has no email verification,
+> password reset, rate limiting on login attempts, or refresh-token rotation -
+> all of which a production deployment would need.
 
 ---
 
@@ -277,6 +324,8 @@ All optional — the defaults run the full product.
 | `GEMINI_API_KEY` | *(empty)* | Google Gemini key (fallback) - [aistudio.google.com/apikey](https://aistudio.google.com/apikey). |
 | `DATABASE_URL` | `sqlite:///backend/learnpath.db` | Any SQLAlchemy URL, e.g. `postgresql+psycopg://user:pass@localhost/learnpath`. |
 | `CORS_ORIGINS` | `http://localhost:5173,...` | Comma-separated allowed origins. |
+| `AUTH_PBKDF2_ITERATIONS` | `240000` | Password hashing work factor. Raise for production hardware. |
+| `AUTH_SESSION_DAYS` | `14` | How long a session stays valid. |
 | `LOG_LEVEL` | `INFO` | `DEBUG` / `INFO` / `WARNING` / `ERROR`. |
 
 No secret is ever hardcoded, logged, or sent to the browser.
@@ -296,7 +345,11 @@ updates them in place without touching learner data):
 `skills` · `skill_prerequisites` · `skill_relations` · `roles` · `role_skills` ·
 `resources` · `resource_skills` · `questions`
 
-**Learner tables:**
+**Account tables:**
+
+`users` · `auth_sessions`
+
+**Learner tables** (each row owned by a user):
 
 `learners` · `learner_skills` · `assessments` · `assessment_answers` ·
 `activities` · `learning_paths` · `path_revisions` · `feedback_events` ·

@@ -18,7 +18,7 @@ from ..engine.assessment_engine import (
 )
 from ..engine.explain import explain_assessment
 from ..engine.skill_graph import get_skill_graph
-from ..models import Assessment, Learner
+from ..models import Assessment, Learner, User
 from ..schemas import (
     AssessmentAnswerRequest,
     AssessmentAnswerResponse,
@@ -26,7 +26,7 @@ from ..schemas import (
     AssessmentStartResponse,
     AssessmentSummaryOut,
 )
-from .deps import get_learner, iso, serialize_revision
+from .deps import current_user, get_learner, iso, serialize_revision
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["assessments"])
@@ -90,13 +90,15 @@ def answer(
     assessment_id: str,
     payload: AssessmentAnswerRequest,
     db: Session = Depends(get_db),
+    user: User = Depends(current_user),
 ):
     assessment = db.get(Assessment, assessment_id)
     if assessment is None:
         raise HTTPException(status_code=404, detail="Unknown assessment")
     learner = db.get(Learner, assessment.learner_id)
-    if learner is None:
-        raise HTTPException(status_code=404, detail="Learner not found")
+    # 404 rather than 403 so assessment ids cannot be probed across accounts.
+    if learner is None or learner.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Unknown assessment")
 
     try:
         outcome = submit_answer(db, assessment, payload.question_id, payload.selected_index)
@@ -128,9 +130,16 @@ def answer(
 
 
 @router.get("/api/assessments/{assessment_id}")
-def get_assessment(assessment_id: str, db: Session = Depends(get_db)):
+def get_assessment(
+    assessment_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
     assessment = db.get(Assessment, assessment_id)
     if assessment is None:
+        raise HTTPException(status_code=404, detail="Unknown assessment")
+    owner = db.get(Learner, assessment.learner_id)
+    if owner is None or owner.user_id != user.id:
         raise HTTPException(status_code=404, detail="Unknown assessment")
     graph = get_skill_graph(db)
     payload = assessment_result(db, assessment) if assessment.status == "completed" else None

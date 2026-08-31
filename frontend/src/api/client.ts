@@ -8,6 +8,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ActivityResult,
+  AuthResult,
+  SessionInfo,
   Activity,
   AdaptationResult,
   AssessmentAnswerResult,
@@ -33,6 +35,25 @@ import type {
 
 const BASE = "";
 
+/**
+ * The bearer token for the signed-in session.
+ *
+ * Held here rather than passed through every call site: `api.*` are plain
+ * functions, and threading a token through each one would add noise to every
+ * screen for no benefit. AppState owns the value and pushes it in.
+ */
+let authToken: string | null = null;
+let onUnauthorized: (() => void) | null = null;
+
+export function setAuthToken(token: string | null): void {
+  authToken = token;
+}
+
+/** Called when the server rejects our token, so the app can sign the user out. */
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler;
+}
+
 export class ApiError extends Error {
   status: number;
 
@@ -45,10 +66,12 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (authToken) headers.Authorization = `Bearer ${authToken}`;
   try {
     response = await fetch(`${BASE}${path}`, {
-      headers: { "Content-Type": "application/json" },
       ...init,
+      headers: { ...headers, ...((init?.headers as Record<string, string>) ?? {}) },
     });
   } catch {
     throw new ApiError(
@@ -58,6 +81,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!response.ok) {
+    // An invalid or expired session should drop the user back to sign-in
+    // rather than showing an error on every screen.
+    if (response.status === 401 && !path.startsWith("/api/auth/")) {
+      onUnauthorized?.();
+    }
     let detail = `Request failed (${response.status})`;
     try {
       const body = await response.json();
@@ -79,6 +107,14 @@ const del = <T,>(path: string) => request<T>(path, { method: "DELETE" });
 
 export const api = {
   meta: () => get<Meta>("/api/meta"),
+
+  signup: (name: string, password: string) =>
+    post<AuthResult>("/api/auth/signup", { name, password }),
+  login: (name: string, password: string) =>
+    post<AuthResult>("/api/auth/login", { name, password }),
+  session: () => get<SessionInfo>("/api/auth/me"),
+  logout: () => post<{ ok: boolean }>("/api/auth/logout"),
+
   catalogSkills: () => get<CatalogSkill[]>("/api/catalog/skills"),
   learners: () => get<LearnerSummary[]>("/api/learners"),
 

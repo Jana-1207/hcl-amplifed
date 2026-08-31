@@ -27,7 +27,7 @@ from ..engine.learner_model import (
 )
 from ..engine.recommender import COMPONENT_LABELS, WEIGHTS, score_resources
 from ..engine.skill_graph import get_skill_graph
-from ..models import Activity, Assessment, Learner, LearningPath, PathRevision, Resource
+from ..models import Activity, Assessment, Learner, LearningPath, PathRevision, Resource, User
 from ..schemas import (
     ActivityRequest,
     ActivityResponse,
@@ -40,17 +40,32 @@ from ..schemas import (
     RecommendationResponse,
     RevisionOut,
 )
-from .deps import get_learner, iso, latest_revision, serialize_learner, serialize_revision
+from .deps import (
+    current_user,
+    get_learner,
+    iso,
+    latest_revision,
+    serialize_learner,
+    serialize_revision,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/learners", tags=["learners"])
 
 
 @router.get("")
-def list_learners(db: Session = Depends(get_db), limit: int = Query(default=20, ge=1, le=100)):
-    """Recent learners - used by the app to resume a session."""
+def list_learners(
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    """This account's profiles, newest first - used to resume a session."""
     rows = (
-        db.query(Learner).order_by(Learner.created_at.desc()).limit(limit).all()
+        db.query(Learner)
+        .filter(Learner.user_id == user.id)
+        .order_by(Learner.created_at.desc())
+        .limit(limit)
+        .all()
     )
     return [
         {

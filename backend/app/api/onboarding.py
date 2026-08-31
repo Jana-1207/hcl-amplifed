@@ -33,7 +33,8 @@ from ..schemas import (
     OnboardingMessageResponse,
 )
 from ..seed.skills import DEFAULT_ROLE_ID
-from .deps import serialize_learner
+from ..models import User
+from .deps import current_user, serialize_learner
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/onboarding", tags=["onboarding"])
@@ -169,6 +170,7 @@ def onboarding_message(
 def _create_learner(
     db: Session,
     *,
+    owner: User,
     profile: ExtractedProfile,
     draft: dict,
     transcript_messages: list[dict],
@@ -196,12 +198,13 @@ def _create_learner(
     if overrides and overrides.preferred_formats:
         formats = overrides.preferred_formats
 
-    name = draft["name"] or "Learner"
+    name = draft["name"] or owner.display_name or owner.username or "Learner"
     if overrides and overrides.name:
         name = overrides.name
 
     learner = Learner(
         id=f"lnr-{uuid.uuid4().hex[:12]}",
+        user_id=owner.id,
         name=name,
         goal_text="\n".join(m["content"] for m in transcript_messages if m["role"] == "user"),
         goal_summary=draft["goal_summary"],
@@ -235,7 +238,9 @@ def _create_learner(
 
 @router.post("/complete", response_model=OnboardingCompleteResponse)
 def onboarding_complete(
-    payload: OnboardingCompleteRequest, db: Session = Depends(get_db)
+    payload: OnboardingCompleteRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
 ) -> OnboardingCompleteResponse:
     graph = get_skill_graph(db)
     text = _transcript(payload.messages)
@@ -248,6 +253,7 @@ def onboarding_complete(
 
     learner = _create_learner(
         db,
+        owner=user,
         profile=profile,
         draft=draft,
         transcript_messages=transcript,
@@ -266,7 +272,9 @@ def onboarding_complete(
 
 
 @router.post("/demo", response_model=OnboardingCompleteResponse)
-def onboarding_demo(db: Session = Depends(get_db)) -> OnboardingCompleteResponse:
+def onboarding_demo(
+    db: Session = Depends(get_db), user: User = Depends(current_user)
+) -> OnboardingCompleteResponse:
     """Create the canonical demo learner in one call.
 
     Uses the same extraction and planning code path as a real signup - it just
@@ -278,6 +286,7 @@ def onboarding_demo(db: Session = Depends(get_db)) -> OnboardingCompleteResponse
     transcript = [{"role": "user", "content": DEMO_SCRIPT}]
     learner = _create_learner(
         db,
+        owner=user,
         profile=profile,
         draft=draft,
         transcript_messages=transcript,

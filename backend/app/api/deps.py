@@ -4,20 +4,79 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import Depends, HTTPException, Path, status
+from fastapi import Depends, HTTPException, Path, Request, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..engine.adaptation import goal_title_for
-from ..models import Learner, LearningPath, PathRevision
+from ..models import AuthSession, Learner, LearningPath, PathRevision, User, utcnow
+from ..security import token_digest
+
+UNAUTHENTICATED = "Sign in to continue."
+
+
+def _bearer_token(request: Request) -> str | None:
+    header = request.headers.get("authorization", "")
+    scheme, _, token = header.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return None
+    return token.strip()
+
+
+def current_session(
+    request: Request, db: Session = Depends(get_db)
+) -> AuthSession:
+    """Resolve the bearer token to a live session, or reject with 401."""
+    token = _bearer_token(request)
+    if token is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=UNAUTHENTICATED,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    session = db.scalar(select(AuthSession).where(AuthSession.token_hash == token_digest(token)))
+    if session is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=UNAUTHENTICATED,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    now = utcnow()
+    if session.expires_at <= now:
+        # Expired sessions are removed on sight rather than accumulating.
+        db.delete(session)
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Your session has expired. Please sign in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    session.last_seen_at = now
+    db.flush()
+    return session
+
+
+def current_user(session: AuthSession = Depends(current_session)) -> User:
+    return session.user
 
 
 def get_learner(
     learner_id: str = Path(min_length=1, max_length=64),
     db: Session = Depends(get_db),
+    user: User = Depends(current_user),
 ) -> Learner:
+    """Load a learner the signed-in account owns.
+
+    A learner belonging to someone else returns 404 rather than 403: a 403
+    would confirm the id exists, which is enough to enumerate other accounts'
+    profiles.
+    """
     learner = db.get(Learner, learner_id)
-    if learner is None:
+    if learner is None or learner.user_id != user.id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=f"Learner {learner_id} not found"
         )

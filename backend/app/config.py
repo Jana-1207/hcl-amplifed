@@ -98,6 +98,12 @@ class Settings(BaseSettings):
     # Cache identical LLM prompts for this many seconds to avoid repeat spend.
     llm_cache_ttl_seconds: int = 900
 
+    # --- Auth --------------------------------------------------------------
+    # PBKDF2 rounds. Raise for production hardware; the test suite lowers it so
+    # that signing up in a fixture does not dominate the run time.
+    auth_pbkdf2_iterations: int = 240_000
+    auth_session_days: int = 14
+
     # --- HTTP --------------------------------------------------------------
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     log_level: str = "INFO"

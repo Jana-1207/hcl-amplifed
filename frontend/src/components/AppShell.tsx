@@ -52,7 +52,7 @@ export function AppShell({
   learnerName?: string;
   goalTitle?: string;
 }) {
-  const { meta, setLearnerId } = useAppState();
+  const { meta, user, setLearnerId, signOut } = useAppState();
   const location = useLocation();
   const active = NAV.find((item) =>
     item.end ? location.pathname === item.to : location.pathname.startsWith(item.to),
@@ -118,6 +118,19 @@ export function AppShell({
           >
             Start a new profile
           </button>
+          {user ? (
+            <div className="mt-2 border-t border-slate-200 pt-2">
+              <p className="truncate px-3 text-xs text-slate-500">
+                Signed in as <span className="font-medium text-slate-700">{user.display_name}</span>
+              </p>
+              <button
+                onClick={signOut}
+                className="mt-1 w-full rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-800"
+              >
+                Sign out
+              </button>
+            </div>
+          ) : null}
         </div>
       </aside>
 
@@ -149,6 +162,12 @@ export function AppShell({
                   </span>
                 </div>
               ) : null}
+              <button
+                onClick={signOut}
+                className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 lg:hidden"
+              >
+                Sign out
+              </button>
             </div>
           </div>
 

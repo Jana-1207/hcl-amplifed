@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import Base, SessionLocal, engine
+from ..migrations import ensure_schema
 from ..models import (
     Question,
     Resource,
@@ -32,6 +33,8 @@ logger = logging.getLogger(__name__)
 
 def create_all() -> None:
     Base.metadata.create_all(bind=engine)
+    # create_all adds new tables but never new columns on existing ones.
+    ensure_schema(engine)
 
 
 def _seed_skills(db: Session) -> None:

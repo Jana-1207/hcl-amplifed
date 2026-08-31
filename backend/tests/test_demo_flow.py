@@ -11,9 +11,19 @@ from fastapi.testclient import TestClient
 
 @pytest.fixture(scope="module")
 def client():
+    """A signed-in client.
+
+    Every learner route is account-scoped, so the suite authenticates once and
+    keeps the bearer token on the client for the rest of the module.
+    """
     from app.main import app
 
     with TestClient(app) as test_client:
+        response = test_client.post(
+            "/api/auth/signup", json={"name": "demo-runner", "password": "correct horse 9"}
+        )
+        assert response.status_code == 201, response.text
+        test_client.headers.update({"Authorization": f"Bearer {response.json()['token']}"})
         yield test_client
 
 

@@ -28,7 +28,7 @@ type Turn = { role: "user" | "assistant"; content: string };
 
 export function Onboarding() {
   const navigate = useNavigate();
-  const { setLearnerId, meta } = useAppState();
+  const { setLearnerId, meta, user, signOut } = useAppState();
   const [turns, setTurns] = useState<Turn[]>([{ role: "assistant", content: GREETING }]);
   const [input, setInput] = useState("");
   const [draft, setDraft] = useState<DraftProfile | null>(null);
@@ -110,6 +110,16 @@ export function Onboarding() {
             <Button size="sm" onClick={loadDemo} loading={building}>
               Load demo profile
             </Button>
+            {user ? (
+              <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
+                <span className="hidden max-w-[8rem] truncate text-xs text-slate-500 sm:inline">
+                  {user.display_name}
+                </span>
+                <Button size="sm" variant="ghost" onClick={signOut}>
+                  Sign out
+                </Button>
+              </div>
+            ) : null}
           </div>
         </div>
       </header>

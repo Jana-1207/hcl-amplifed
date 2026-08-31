@@ -30,6 +30,43 @@ class AIStatus(BaseModel):
     error: str | None = None
 
 
+# ---------------------------------------------------------------------------
+# Auth
+# ---------------------------------------------------------------------------
+
+
+class SignupRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=64, description="Login handle and display name")
+    password: str = Field(min_length=8, max_length=200)
+
+
+class LoginRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class UserOut(BaseModel):
+    id: str
+    username: str
+    display_name: str
+    created_at: str
+    last_login_at: str | None = None
+
+
+class AuthResponse(BaseModel):
+    token: str
+    expires_at: str
+    user: UserOut
+    # The learner profile this account already built, if any, so the client can
+    # skip onboarding on a returning login.
+    learner_id: str | None = None
+
+
+class SessionResponse(BaseModel):
+    user: UserOut
+    learner_id: str | None = None
+
+
 class RoleOut(BaseModel):
     id: str
     title: str

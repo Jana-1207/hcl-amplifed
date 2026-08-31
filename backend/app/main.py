@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from .ai.llm import get_llm
-from .api import assessments, assistant, jobs, learners, meta, onboarding
+from .api import assessments, assistant, auth, jobs, learners, meta, onboarding
 from .config import configure_logging, get_settings
 from .engine.skill_graph import reset_skill_graph
 from .seed.seed import ensure_seeded
@@ -114,6 +114,7 @@ async def unhandled_handler(request: Request, exc: Exception):
 
 
 app.include_router(meta.router)
+app.include_router(auth.router)
 app.include_router(onboarding.router)
 app.include_router(learners.router)
 app.include_router(assessments.router)

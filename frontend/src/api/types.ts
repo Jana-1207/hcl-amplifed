@@ -21,6 +21,27 @@ export interface AiStatus {
   error: string | null;
 }
 
+export interface User {
+  id: string;
+  username: string;
+  display_name: string;
+  created_at: string;
+  last_login_at: string | null;
+}
+
+export interface AuthResult {
+  token: string;
+  expires_at: string;
+  user: User;
+  /** An existing profile for this account, so returning users skip onboarding. */
+  learner_id: string | null;
+}
+
+export interface SessionInfo {
+  user: User;
+  learner_id: string | null;
+}
+
 export interface Role {
   id: string;
   title: string;

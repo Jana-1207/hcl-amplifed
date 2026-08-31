@@ -18,3 +18,6 @@ os.environ["LLM_API_KEY"] = ""
 os.environ["GROQ_API_KEY"] = ""
 os.environ["GEMINI_API_KEY"] = ""
 os.environ["LOG_LEVEL"] = "WARNING"
+# Password hashing is deliberately slow in production. Signing up happens in
+# almost every fixture here, so the work factor is dialled right down.
+os.environ["AUTH_PBKDF2_ITERATIONS"] = "1000"
